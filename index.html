@@ -8,8 +8,9 @@
         body { font-family: sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; background: #f4f7f6; margin: 0; }
         .container { text-align: center; background: white; padding: 50px; border-radius: 15px; shadow: 0 4px 15px rgba(0,0,0,0.1); }
         .btn { display: block; width: 250px; padding: 20px; margin: 15px auto; text-decoration: none; color: white; border-radius: 10px; font-size: 1.2rem; transition: 0.3s; }
-        .btn-seat { background-color: #4A90E2; } /* 原有的座位表 */
-        .btn-data { background-color: #48BB78; } /* 新的資料整理 */
+        .btn-seat { background-color: #4A90E2; } /* 小工具 */
+        .btn-data { background-color: #48BB78; } /* 出席表整理 */
+        .btn-dataS2 { background-color: #f5dcbf; } /* 法會相關顏色 */
         .btn:hover { opacity: 0.8; transform: translateY(-3px); }
     </style>
 </head>
@@ -17,9 +18,9 @@
     <div class="container">
         <h1>請選擇功能</h1>
         <a href="seat_print.html" class="btn btn-seat">🪑 座位表列印系統</a>
-        <a href="checkAttend.html" class="btn btn-seat">🌟 忠義字班統計列印</a>
+        <a href="checkAttend.html" class="btn btn-data">🌟 忠義字班統計列印</a>
         <a href="HolyTempleCount.html" class="btn btn-data">📊 各壇人數統計表</a>
-        <a href="DaoSeminartable.html" class="btn btn-data">🙏 法會各壇統計表</a>
+        <a href="DaoSeminartable.html" class="btn btn-dataS2">🙏 法會各壇統計表</a>
     </div>
 </body>
 </html>
