@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>班員人數統計表</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+/* ══════════════════════════════════════════════════════════
+   CSS 變數 — 所有「列高／欄寬／字體大小」都集中在這裡
+   螢幕顯示用 --sc-*，列印用 --pr-*，兩套互不影響
+   也可以直接修改這裡的數值當作預設值（網頁開啟時的初始值）
+   或透過畫面上「🔧 尺寸調整」面板即時修改
+══════════════════════════════════════════════════════════ */
+:root {
+  /* ───────── 🖥 螢幕顯示：表格本體 ───────── */
+  --sc-h:   28px;   /* 螢幕｜表格「列高」 */
+  --sc-fs:  13px;   /* 螢幕｜表格內文字「字體大小」 */
+  --sc-wA:  70px;   /* 螢幕｜A欄寬：系列／地區／第一天 名稱欄 */
+  --sc-wB:  26px;   /* 螢幕｜B欄＋G欄寬：序號欄 */
+  --sc-wC:  50px;   /* 螢幕｜C欄＋H欄寬：壇名欄 */
+  --sc-wD:  36px;   /* 螢幕｜D欄＋E欄＋I欄＋J欄寬：乾／坤人數欄（乾坤共用同一寬度） */
+  --sc-wE:  36px;   /* （此值由JS自動同步為與--sc-wD相同，不需單獨調整） */
+  --sc-wF:  40px;   /* 螢幕｜F欄＋K欄寬：小計欄 */
+
+  /* ───────── 🖥 螢幕顯示：底部統計區塊 ───────── */
+  --sc-sum-fs: 13px;   /* 螢幕｜底部統計文字大小（基準值，大計/明細會依此比例放大縮小） */
+  --sc-sum-lh: 1.9;    /* 螢幕｜底部統計「每行高度」倍數（等同表格的列高，數字越大行距越高，無單位） */
+
+  /* ───────── 🖨 列印：表格本體 ───────── */
+  --pr-h:   30px;   /* 列印｜表格「列高」 */
+  --pr-fs:  18px;   /* 列印｜表格內文字「字體大小」 */
+  --pr-wA:  75px;   /* 列印｜A欄寬：系列／地區／第一天 名稱欄 */
+  --pr-wB:  22px;   /* 列印｜B欄＋G欄寬：序號欄 */
+  --pr-wC:  60px;   /* 列印｜C欄＋H欄寬：壇名欄 */
+  --pr-wD:  54px;   /* 列印｜D欄＋E欄＋I欄＋J欄寬：乾／坤人數欄（乾坤共用同一寬度） */
+  --pr-wE:  54px;   /* （此值由JS自動同步為與--pr-wD相同，不需單獨調整） */
+  --pr-wF:  60px;   /* 列印｜F欄＋K欄寬：小計欄 */
+
+  /* ───────── 🖨 列印：底部統計區塊 ───────── */
+  --pr-sum-fs: 24px;   /* 列印｜底部統計文字大小（基準值，大計/明細會依此比例放大縮小） */
+  --pr-sum-lh: 1.7;    /* 列印｜底部統計「每行高度」倍數（數字越大行距越高，無單位） */
+
+  /* ───────── 🖨 列印：底部統計欄寬（固定數值，如需調整請直接修改這裡的 px 數字） ───────── */
+  --pr-sum-wA: 74px;   /* 列印｜統計區 系列欄寬 */
+  --pr-sum-wB: 22px;   /* 列印｜統計區 序號欄寬 */
+  --pr-sum-wC: 60px;   /* 列印｜統計區 壇名欄寬 */
+  --pr-sum-wD: 54px;   /* 列印｜統計區 乾欄寬 */
+  --pr-sum-wE: 54px;   /* 列印｜統計區 坤欄寬 */
+  --pr-sum-wF: 66px;   /* 列印｜統計區 小計欄寬 */
+
+  /* ───────── 🖨 列印：底部統計字體與行高（固定數值，如需調整請直接修改這裡） ───────── */
+  /* --pr-sum-fs 與 --pr-sum-lh 仍由 JS applyVars() 套用，預設值在下方已設好 */
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Microsoft JhengHei','微軟正黑體',Arial,sans-serif; background:#f0f2f5; color:#222; }
+
+/* ══ 控制面板 ══ */
+#ctrl {
+  background:#fff;
+  border-bottom:2px solid #c8a96e;
+  padding:14px 18px;
+  position:sticky; top:0; z-index:100;
+  box-shadow:0 2px 8px rgba(0,0,0,.1);
+  max-height:80vh;          /* 展開時最高佔螢幕80%高，避免完全卡死畫面 */
+  overflow:auto;            /* 內容過多時面板內可自行滾動，不會頂滿整個畫面 */
+  transition:padding .15s;
+}
+/* 收合狀態：只留標題列，其餘內容隱藏，把畫面還給下方表格 */
+#ctrl.collapsed { padding:8px 18px; max-height:46px; }
+#ctrl.collapsed > *:not(.ptitle) { display:none !important; }
+.ptitle {
+  font-size:15px; font-weight:bold; color:#7a5c2e;
+  margin-bottom:10px; border-left:4px solid #c8a96e; padding-left:8px;
+  display:flex; justify-content:space-between; align-items:center; cursor:pointer;
+}
+#ctrl.collapsed .ptitle { margin-bottom:0; }
+.ptitle .collapse-hint { font-size:12px; color:#999; font-weight:normal; }
+
+.row { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin-bottom:10px; }
+.fg { display:flex; flex-direction:column; gap:3px; }
+.fg label { font-size:11px; color:#666; font-weight:500; }
+.fg input, .fg textarea {
+  border:1px solid #d0b88a; border-radius:4px; padding:4px 7px;
+  font-size:13px; font-family:inherit; background:#fffdf8;
+}
+.fg input:focus, .fg textarea:focus { outline:none; border-color:#c8a96e; box-shadow:0 0 0 2px rgba(200,169,110,.2); }
+
+/* 尺寸格 */
+.sg { background:#fffdf8; border:1px solid #e8dcc8; border-radius:6px; padding:8px 12px; }
+.sg-hd { font-size:11px; font-weight:bold; color:#7a5c2e; margin-bottom:6px; }
+.sg-grid { display:grid; grid-template-columns:auto 56px auto 56px auto 56px; gap:4px 10px; align-items:center; }
+.sg-grid label { font-size:11px; color:#555; white-space:nowrap; }
+.sg-grid input { width:56px; border:1px solid #d0b88a; border-radius:4px; padding:3px 5px; font-size:12px; }
+
+/* 按鈕 */
+.btn { padding:7px 18px; border:none; border-radius:5px; font-size:13px; font-family:inherit; cursor:pointer; font-weight:600; transition:all .15s; }
+.b-ok  { background:#4a7c59; color:#fff; }
+.b-pr  { background:#2c5f9e; color:#fff; }
+.b-xl  { background:#1d6f42; color:#fff; }
+.b-cl  { background:#9e3d2c; color:#fff; }
+.btn:hover  { filter:brightness(1.12); transform:translateY(-1px); }
+.btn:active { filter:brightness(.95); transform:translateY(0); }
+
+textarea#datain {
+  width:100%; height:110px; font-size:11px;
+  font-family:'Courier New',monospace;
+  border:1px solid #d0b88a; border-radius:4px; padding:7px; background:#fffdf8; resize:vertical;
+}
+#msg { font-size:13px; padding:5px 10px; border-radius:4px; display:none; margin-top:6px; }
+#msg.ok  { background:#e8f5e9; color:#2e7d32; display:block; }
+#msg.err { background:#ffebee; color:#c62828; display:block; }
+
+/* ══ 預覽區 ══ */
+#preview { padding:20px; display:flex; justify-content:center; }
+
+.wrap {
+  background:#fff; padding:14px;
+  border:1px solid #bbb;
+  box-shadow:2px 2px 8px rgba(0,0,0,.08);
+}
+
+/* ══ 標題（表格上方日期/地點/標題文字大小） ══ */
+.hdr { text-align:center; margin-bottom:6px; line-height:1.5; }
+.hdr-l1 { font-size:20px; font-weight:bold; letter-spacing:1px; }  /* ← 第一行（日期+地點）文字大小 */
+.hdr-l2 { font-size:17px; font-weight:bold; letter-spacing:1px; }  /* ← 第二行（固定標題）文字大小 */
+.hdr-tm { font-size:11px; text-align:right; color:#555; margin-top:-2px; }  /* ← 右上角時間文字大小 */
+
+/* ══ 主表格 ══
+   欄：A  B  C  D  E  F  |  G  H  I  J  K
+       系 序 壇  乾 坤 小 | 序 壇  乾 坤 小
+*/
+.st {
+  border-collapse:collapse;
+  font-size:var(--sc-fs);
+  /* 讓寬度跟著欄寬走，不撐滿 */
+  table-layout:fixed;
+  width:auto;
+}
+.st td, .st th {
+  border:1px solid #444;
+  text-align:center;
+  vertical-align:middle;
+  padding:1px 3px;
+  height:var(--sc-h);
+  white-space:nowrap;
+  overflow:hidden;
+}
+/* 欄寬（對應 :root 中 --sc-w* 變數，列印時會被下方 @media print 覆蓋為 --pr-w*） */
+.cA { width:var(--sc-wA); }              /* A欄：系列/地區/第一天 名稱欄 */
+.cB { width:var(--sc-wB); }              /* B/G欄：序號欄 */
+.cC { width:var(--sc-wC); }              /* C/H欄：壇名欄 */
+.cD { width:var(--sc-wD); }              /* D/I欄：乾 人數欄 */
+.cE { width:var(--sc-wE); }              /* E/J欄：坤 人數欄（寬度與D欄相同） */
+.cF { width:var(--sc-wF); font-weight:bold; }  /* F/K欄：小計欄 */
+
+/* 列樣式 */
+.hrow th { background:#f5f0e8; font-weight:bold; }
+.srow td { background:#f0ece0; font-weight:bold; }
+.d1row td { background:#f9f5e8; }
+.gap td   { border:none; height:5px; background:#f0f2f5; }
+
+/* 序號欄：淺灰色，不與統計數字混淆 */
+.seq { color:#bbb; }
+.ser {
+  font-weight:bold;
+  font-size:14px;      /* ← A欄文字大小：可在此直接修改px數值 */
+  background:#faf7f0;
+  text-align:center;
+  vertical-align:middle;
+  line-height:1.6;
+  word-break:break-all;
+  max-width:var(--sc-wA);
+}
+
+/* ══ 底部統計（含「乾道/坤道/總計」大計 與 各區明細）══ */
+.sum-tbl {
+  border-top:none; margin-top:-1px;  /* 與主表格無縫接合 */
+  table-layout:fixed;                /* 必須設 fixed，col 欄寬才會生效 */
+  width:auto;
+}
+.sum-tbl td {
+  text-align:left; white-space:normal; overflow:visible;
+  height:auto;  /* 不套用 --sc-h/--pr-h 列高，改用下方 padding 控制行高 */
+}
+.sum-big td {
+  font-size:calc(var(--sc-sum-fs) + 5px);   /* 螢幕：大計文字（基準值+5px，見 --sc-sum-fs） */
+  font-weight:bold;
+  padding-top:calc(var(--sc-sum-lh) * 2px); /* 螢幕：大計行的上下留白，隨 --sc-sum-lh 調整 */
+  padding-bottom:calc(var(--sc-sum-lh) * 2px);
+}
+.sum-det td {
+  font-size:calc(var(--sc-sum-fs) - 1px);   /* 螢幕：各區明細文字（基準值-1px，見 --sc-sum-fs） */
+  color:#333;
+  padding-top:calc(var(--sc-sum-lh) * 1.5px);  /* 螢幕：明細行的上下留白，隨 --sc-sum-lh 調整 */
+  padding-bottom:calc(var(--sc-sum-lh) * 1.5px);
+}
+.sum-det tr:first-child td { border-top:1px solid #ccc; }
+/* 第一天班員那行：比 sum-big 小 4px（螢幕） */
+.sum-d1 td {
+  font-size:calc(var(--sc-sum-fs) + 1px) !important;  /* sum-big 是 +5px，這裡 +1px = 差 4px */
+}
+
+/* ══ 列印（會覆蓋上面螢幕用的數值，改用 --pr-* 變數） ══ */
+@media print {
+  body { background:#fff; }
+  #ctrl { display:none !important; }
+  #preview { padding:0; }
+  .wrap { border:none; box-shadow:none; padding:4px; }
+  .st { font-size:var(--pr-fs) !important; }       /* 列印：表格文字大小 → --pr-fs */
+  .st td,.st th { height:var(--pr-h) !important; } /* 列印：表格列高 → --pr-h */
+  .cA { width:var(--pr-wA) !important; }   /* 列印：A欄寬 → --pr-wA */
+  .cB { width:var(--pr-wB) !important; }   /* 列印：B/G欄寬 → --pr-wB */
+  .cC { width:var(--pr-wC) !important; }   /* 列印：C/H欄寬 → --pr-wC */
+  .cD { width:var(--pr-wD) !important; }   /* 列印：D/I欄寬 → --pr-wD */
+  .cE { width:var(--pr-wE) !important; }   /* 列印：E/J欄寬 → --pr-wE */
+  .cF { width:var(--pr-wF) !important; }   /* 列印：F/K欄寬 → --pr-wF */
+  /* 列印：底部統計區欄寬（使用獨立 --pr-sum-w* 變數，可在控制面板單獨微調） */
+  .sum-tbl .cA { width:var(--pr-sum-wA) !important; }
+  .sum-tbl .cB { width:var(--pr-sum-wB) !important; }
+  .sum-tbl .cC { width:var(--pr-sum-wC) !important; }
+  .sum-tbl .cD { width:var(--pr-sum-wD) !important; }
+  .sum-tbl .cE { width:var(--pr-sum-wE) !important; }
+  .sum-tbl .cF { width:var(--pr-sum-wF) !important; }
+  .sum-tbl td { height:auto !important; }
+  .sum-big td {
+    font-size:calc(var(--pr-sum-fs) + 3px) !important;   /* 列印：大計文字大小 → --pr-sum-fs */
+    padding-top:calc(var(--pr-sum-lh) * 2px) !important; /* 列印：大計行的上下留白 → --pr-sum-lh */
+    padding-bottom:calc(var(--pr-sum-lh) * 2px) !important;
+  }
+  /* 第一天班員那行：列印時比 sum-big 小 4px */
+  .sum-d1 td {
+    font-size:calc(var(--pr-sum-fs) - 1px) !important;  /* sum-big 是 +3px，這裡 -1px = 差 4px */
+    padding-top:calc(var(--pr-sum-lh) * 2px) !important;
+    padding-bottom:calc(var(--pr-sum-lh) * 2px) !important;
+  }
+  .sum-det td {
+    font-size:calc(var(--pr-sum-fs) - 1px) !important;   /* 列印：明細文字大小 → --pr-sum-fs */
+    padding-top:calc(var(--pr-sum-lh) * 1.5px) !important;
+    padding-bottom:calc(var(--pr-sum-lh) * 1.5px) !important;
+  }
+  .gap { display:none !important; }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══════ 控制面板 ═══════ -->
+<div id="ctrl">
+  <div class="ptitle" onclick="toggleCtrlPanel()">
+  <span>班員人數統計表 — 設定與資料輸入</span>
+  <span class="collapse-hint" id="ctrlToggleHint">（點擊收合面板▲）</span>
+</div>
+
+  <!-- 標題欄位 -->
+  <div class="row">
+    <div class="fg">
+      <label>日期（可手動修改）</label>
+      <input id="t-date" type="text" style="width:110px">
+    </div>
+    <div class="fg">
+      <label>道場／地點（可修改）</label>
+      <input id="t-place" type="text" value="中興道場大甲二區正承佛院" style="width:250px">
+    </div>
+    <div class="fg">
+      <label>固定標題</label>
+      <input type="text" value="率性進修班系列各壇班員人數統計表" readonly style="width:290px;background:#f5f0e8;color:#999;">
+    </div>
+  </div>
+
+  <!-- 尺寸設定 -->
+  <div class="row">
+    <button class="btn" id="sizeToggleBtn" onclick="toggleSizePanel()" style="background:#7a5c2e;color:#fff;">🔧 尺寸調整 ▾</button>
+  </div>
+  <div class="row" id="sizePanel" style="display:none;">
+    <div class="sg">
+      <div class="sg-hd">🖥 螢幕顯示尺寸</div>
+      <div class="sg-grid">
+        <label>列高(px)</label><input type="number" id="sc-h"  value="28" min="14" max="60">
+        <label>字體(px)</label><input type="number" id="sc-fs" value="13" min="8"  max="22">
+        <label>系列欄寬</label><input type="number" id="sc-wA" value="70" min="20" max="150">
+        <label>序號欄寬</label><input type="number" id="sc-wB" value="26" min="16" max="60">
+        <label>壇名欄寬</label><input type="number" id="sc-wC" value="50" min="30" max="120">
+        <label>乾/坤欄寬</label><input type="number" id="sc-wD" value="36" min="18" max="80">
+        <label>小計欄寬</label><input type="number" id="sc-wF" value="40" min="20" max="80">
+        <label>底部統計字體</label><input type="number" id="sc-sum-fs" value="13" min="8" max="30">
+        <label>底部統計行高</label><input type="number" id="sc-sum-lh" value="1.9" min="1" max="4" step="0.1">
+      </div>
+    </div>
+    <div class="sg">
+      <div class="sg-hd">🖨 列印尺寸 — 主表格</div>
+      <div class="sg-grid">
+        <label>列高(px)</label><input type="number" id="pr-h"  value="30" min="10" max="60">
+        <label>字體(px)</label><input type="number" id="pr-fs" value="18" min="6"  max="30">
+        <label>系列欄寬</label><input type="number" id="pr-wA" value="75" min="18" max="150">
+        <label>序號欄寬</label><input type="number" id="pr-wB" value="22" min="12" max="50">
+        <label>壇名欄寬</label><input type="number" id="pr-wC" value="60" min="25" max="120">
+        <label>乾/坤欄寬</label><input type="number" id="pr-wD" value="54" min="14" max="100">
+        <label>小計欄寬</label><input type="number" id="pr-wF" value="60" min="16" max="100">
+      </div>
+    </div>
+    <!-- 底部統計區欄寬已固定寫在 CSS :root 變數中，請直接修改 --pr-sum-* 的數值 -->
+  </div>
+
+  <!-- 資料輸入 -->
+  <div class="fg" style="margin-bottom:8px">
+    <label>資料輸入（貼入 Tab 分隔，需含標題列）</label>
+    <textarea id="datain" placeholder="序號&#9;組別&#9;座號&#9;姓名&#9;性別&#9;年齡&#9;學歷&#9;職業&#9;壇名&#9;地區&#9;電話&#9;助班費&#9;連絡人&#9;連絡人電話&#9;地點&#9;班別&#9;職務&#9;退班&#9;補立愿&#9;立愿姓名&#9;地址&#9;備註"></textarea>
+  </div>
+
+  <div id="msg"></div>
+
+  <div class="row" style="margin-top:8px">
+    <button class="btn b-ok" onclick="runCheck()">執行核對</button>
+    <button class="btn b-pr" onclick="window.print()">列印</button>
+    <button class="btn b-xl" onclick="exportXL()">匯出 Excel</button>
+    <button class="btn b-cl" onclick="clearAll()">清空數據</button>
+  </div>
+</div>
+
+<!-- ═══════ 預覽 ═══════ -->
+<div id="preview">
+  <div class="wrap" id="wrap">
+    <p style="color:#aaa;text-align:center;padding:50px 0;font-size:14px;">請輸入資料後按「執行核對」產生統計表</p>
+  </div>
+</div>
+
+<script>
+/* ── 正承系列固定36壇（順序固定） ── */
+const ZC = [
+  '正承','正禮','正欣','正傳','正齊','正吉','正同','正通','正霖','正照',
+  '正港','正命','正路','正步','正沺','正奉','正湶','正積',   // 左側 1-18
+  '正惟','正菁','正厚','正願','正師','正合','正洪','正湖',
+  '正宥','正漢','正嶺','正盛','正六','正持','正薰','正洲','正悅','正楷'  // 右側 19-36
+];
+const ZC_L = ZC.slice(0,18);
+const ZC_R = ZC.slice(18,36);
+const DAJIA2 = '大甲二區';
+
+/* ── 套用 CSS 變數 ── */
+function applyVars() {
+  const s = document.documentElement.style;
+  const g = id => parseInt(document.getElementById(id).value)||0;
+  const gf = id => parseFloat(document.getElementById(id).value)||0;
+  s.setProperty('--sc-h',  g('sc-h')+'px');
+  s.setProperty('--sc-fs', g('sc-fs')+'px');
+  s.setProperty('--sc-wA', g('sc-wA')+'px');
+  s.setProperty('--sc-wB', g('sc-wB')+'px');
+  s.setProperty('--sc-wC', g('sc-wC')+'px');
+  s.setProperty('--sc-wD', g('sc-wD')+'px');
+  s.setProperty('--sc-wE', g('sc-wD')+'px');   // E 同 D
+  s.setProperty('--sc-wF', g('sc-wF')+'px');
+  s.setProperty('--sc-sum-fs', g('sc-sum-fs')+'px');
+  s.setProperty('--sc-sum-lh', gf('sc-sum-lh'));
+  s.setProperty('--pr-h',  g('pr-h')+'px');
+  s.setProperty('--pr-fs', g('pr-fs')+'px');
+  s.setProperty('--pr-wA', g('pr-wA')+'px');
+  s.setProperty('--pr-wB', g('pr-wB')+'px');
+  s.setProperty('--pr-wC', g('pr-wC')+'px');
+  s.setProperty('--pr-wD', g('pr-wD')+'px');
+  s.setProperty('--pr-wE', g('pr-wD')+'px');
+  s.setProperty('--pr-wF', g('pr-wF')+'px');
+  // 底部統計區字體與行高（從螢幕控制面板讀取，列印時覆蓋為 :root 中的固定值）
+  s.setProperty('--sc-sum-fs', g('sc-sum-fs')+'px');
+  s.setProperty('--sc-sum-lh', gf('sc-sum-lh'));
+  // 底部統計區列印欄寬固定於 CSS :root，不透過 JS 動態設定，如需調整請直接修改 :root 中 --pr-sum-w* 數值
+}
+
+/* syncSumCols 已移除：底部統計區欄寬直接固定在 CSS :root 變數中 */
+
+document.querySelectorAll('.sg-grid input').forEach(el=>el.addEventListener('input',applyVars));
+applyVars();
+
+/* ── 自動填入今日民國年日期 ── */
+(function(){
+  const today = new Date();
+  const roc = today.getFullYear() - 1911;
+  const mm  = String(today.getMonth()+1).padStart(2,'0');
+  const dd  = String(today.getDate()).padStart(2,'0');
+  document.getElementById('t-date').value = `${roc}/${mm}/${dd}`;
+})();
+
+function toggleSizePanel(){
+  const p=document.getElementById('sizePanel');
+  const b=document.getElementById('sizeToggleBtn');
+  if(p.style.display==='none'){ p.style.display='flex'; b.textContent='🔧 尺寸調整 ▴'; }
+  else { p.style.display='none'; b.textContent='🔧 尺寸調整 ▾'; }
+}
+
+/* 收合/展開整個控制面板，讓畫面下方表格有更多空間 */
+function toggleCtrlPanel(){
+  const c=document.getElementById('ctrl');
+  const h=document.getElementById('ctrlToggleHint');
+  c.classList.toggle('collapsed');
+  h.textContent = c.classList.contains('collapsed') ? '（點擊展開面板▼）' : '（點擊收合面板▲）';
+}
+
+/* ── 解析 TSV ── */
+function parseTSV(raw) {
+  const lines = raw.trim().split('\n').map(l=>l.split('\t'));
+  if(lines.length<2) return [];
+  const hdr = lines[0].map(h=>h.trim());
+  return lines.slice(1).map(cols=>{
+    const o={};
+    hdr.forEach((h,i)=>o[h]=(cols[i]||'').trim());
+    return o;
+  });
+}
+
+/* ── 空統計物件 ── */
+function newStat(){ return {q:0,k:0,d1q:0,d1k:0}; }
+
+/* ── 主核對 ── */
+let STATS = null;
+
+function runCheck(){
+  applyVars();
+  const raw = document.getElementById('datain').value.trim();
+  if(!raw){ showMsg('請先貼入資料','err'); return; }
+  const rows = parseTSV(raw);
+  if(!rows.length){ showMsg('解析失敗，請確認是 Tab 分隔且含標題列','err'); return; }
+
+  // 過濾退班
+  const active = rows.filter(r=>!r['退班']);
+
+  // 正承系列統計（key=壇名）
+  const zc = {};
+  ZC.forEach(n=>zc[n]=newStat());
+
+  // 其他地區 { 地區 -> { 壇名 -> stat } }
+  const other = {};
+
+  active.forEach(r=>{
+    const region = r['地區']||'';
+    const altar  = r['壇名']||'';
+    const gender = r['性別']||'';
+    const note   = r['備註']||'';
+    const cls    = r['班別']||'';
+    const isDay1 = note.includes('第一天');
+    const isQ = gender==='乾';
+    const isK = gender==='坤';
+
+    // 學界判斷：班別含「學界」
+    const isXJ = cls.includes('學界');
+
+    const targetRegion = isXJ ? '學界' : region;
+
+    if(!isXJ && region===DAJIA2){
+      // 正承系列
+      if(!zc[altar]) zc[altar]=newStat();
+      if(isQ){ zc[altar].q++; if(isDay1) zc[altar].d1q++; }
+      if(isK){ zc[altar].k++; if(isDay1) zc[altar].d1k++; }
+    } else {
+      if(!other[targetRegion]) other[targetRegion]={};
+      if(!other[targetRegion][altar]) other[targetRegion][altar]=newStat();
+      if(isQ){ other[targetRegion][altar].q++; if(isDay1) other[targetRegion][altar].d1q++; }
+      if(isK){ other[targetRegion][altar].k++; if(isDay1) other[targetRegion][altar].d1k++; }
+    }
+  });
+
+  STATS = { zc, other };
+  renderTable(STATS);
+  showMsg(`核對完成！共 ${active.length} 筆有效資料（已排除退班）`,'ok');
+}
+
+/* ══════════════════════════════════
+   產生 HTML 表格
+══════════════════════════════════ */
+function renderTable({zc, other}){
+  const date  = document.getElementById('t-date').value.trim();
+  const place = document.getElementById('t-place').value.trim();
+  const now   = new Date();
+  const tm    = now.getHours().toString().padStart(2,'0')+':'+now.getMinutes().toString().padStart(2,'0');
+
+  // 地區排序：非學界先，學界最後
+  const regionKeys = Object.keys(other).filter(r=>r!=='學界');
+  if(other['學界']) regionKeys.push('學界');
+
+  // ── 計算正承合計 ──
+  let zcLQ=0,zcLK=0,zcRQ=0,zcRK=0;
+  ZC_L.forEach(n=>{zcLQ+=zc[n]?.q||0; zcLK+=zc[n]?.k||0;});
+  ZC_R.forEach(n=>{zcRQ+=zc[n]?.q||0; zcRK+=zc[n]?.k||0;});
+  const zcTotQ=zcLQ+zcRQ, zcTotK=zcLK+zcRK;
+
+  // 正承第一天壇（只顯示有人的）
+  const zcDay1 = ZC.filter(n=>(zc[n]?.d1q||0)+(zc[n]?.d1k||0)>0)
+                   .map(n=>({name:n, q:zc[n].d1q, k:zc[n].d1k}));
+
+  // 正承系列 rowspan = 18資料列 + 1合計 = 19（固定，不含第一天）
+  const zcSpan = 19;
+
+  let html='';
+
+  /* ── 標題 ── */
+  html += `
+  <div class="hdr">
+    <div class="hdr-l1">${esc(date)}${esc(place)}</div>
+    <div class="hdr-l2">率性進修班系列各壇班員人數統計表</div>
+  </div>
+  <div class="hdr-tm">${tm}</div>
+  `;
+
+  /* ── 主表格開始 ── */
+  html += `<table class="st">
+  <colgroup>
+    <col class="cA">
+    <col class="cB"><col class="cC">
+    <col class="cD"><col class="cE"><col class="cF">
+    <col class="cB"><col class="cC">
+    <col class="cD"><col class="cE"><col class="cF">
+  </colgroup>
+  <thead>
+    <tr class="hrow">
+      <th rowspan="2">壇&nbsp;名</th>
+      <th colspan="2" rowspan="2">壇&nbsp;名</th>
+      <th colspan="2">國語</th>
+      <th rowspan="2">小計</th>
+      <th colspan="2" rowspan="2">壇名</th>
+      <th colspan="2">國語</th>
+      <th rowspan="2">小計</th>
+    </tr>
+    <tr class="hrow">
+      <th>乾</th><th>坤</th>
+      <th>乾</th><th>坤</th>
+    </tr>
+  </thead>
+  <tbody>`;
+
+  /* ── 正承系列 18 列 ── */
+  for(let i=0;i<18;i++){
+    const ln=ZC_L[i], rn=ZC_R[i];
+    const ls=zc[ln]||newStat(), rs=zc[rn]||newStat();
+    const lt=ls.q+ls.k, rt=rs.q+rs.k;
+    html += `<tr>
+      ${i===0 ? `<td class="ser cA" rowspan="${zcSpan}">正<br>承<br>系<br>列</td>` : ''}
+      <td class="cB seq">${i+1}</td>
+      <td class="cC">${esc(ln)}</td>
+      <td class="cD">${ls.q||''}</td>
+      <td class="cE">${ls.k||''}</td>
+      <td class="cF">${lt||''}</td>
+      <td class="cB seq">${i+19}</td>
+      <td class="cC">${esc(rn)}</td>
+      <td class="cD">${rs.q||''}</td>
+      <td class="cE">${rs.k||''}</td>
+      <td class="cF">${rt||''}</td>
+    </tr>`;
+  }
+
+  /* ── 正承合計列（A欄被rowspan佔據，B+C合併顯示「合計」）── */
+  html += `<tr class="srow">
+    <td colspan="2">合計</td>
+    <td>${zcLQ}</td><td>${zcLK}</td>
+    <td>${zcLQ+zcLK}</td>
+    <td colspan="2">合計</td>
+    <td>${zcRQ}</td><td>${zcRK}</td>
+    <td>${zcRQ+zcRK}</td>
+  </tr>`;
+
+  /* ── 正承第一天（獨立A欄群組，每列塞兩筆）── */
+  if(zcDay1.length>0){
+    const halfZ=Math.ceil(zcDay1.length/2);
+    const d1Span=halfZ+1; // 資料列 + 小計列
+    let d1LQ=0,d1LK=0,d1RQ=0,d1RK=0;
+    for(let i=0;i<halfZ;i++){
+      const a=zcDay1[i], b=zcDay1[i+halfZ];
+      if(a){d1LQ+=a.q;d1LK+=a.k;}
+      if(b){d1RQ+=b.q;d1RK+=b.k;}
+      html+=`<tr class="d1row">
+        ${i===0?`<td class="ser cA" rowspan="${d1Span}" style="writing-mode:horizontal-tb;line-height:normal;">第一天</td>`:''}
+        <td class="cB seq">${a?(i+1):''}</td>
+        <td class="cC">${a?esc(a.name):''}</td>
+        <td class="cD">${a?(a.q||''):''}</td>
+        <td class="cE">${a?(a.k||''):''}</td>
+        <td class="cF">${a?((a.q+a.k)||''):''}</td>
+        <td class="cB seq">${b?(halfZ+i+1):''}</td>
+        <td class="cC">${b?esc(b.name):''}</td>
+        <td class="cD">${b?(b.q||''):''}</td>
+        <td class="cE">${b?(b.k||''):''}</td>
+        <td class="cF">${b?((b.q+b.k)||''):''}</td>
+      </tr>`;
+    }
+    /* 第一天 小計列 */
+    html+=`<tr class="srow">
+      <td colspan="2">小計</td>
+      <td>${d1LQ}</td><td>${d1LK}</td>
+      <td>${d1LQ+d1LK}</td>
+      <td colspan="2">小計</td>
+      <td>${d1RQ}</td><td>${d1RK}</td>
+      <td>${d1RQ+d1RK}</td>
+    </tr>`;
+  }
+
+  /* ── 其他地區 ── */
+  regionKeys.forEach(reg=>{
+    const altarMap = other[reg];
+    const altarNames = Object.keys(altarMap);
+    if(!altarNames.length) return;
+
+    // 分左右
+    const half = Math.ceil(altarNames.length/2);
+    const leftA = altarNames.slice(0,half);
+    const rightA = altarNames.slice(half);
+    const maxR = Math.max(leftA.length, rightA.length);
+
+    // 第一天
+    const rd1 = altarNames
+      .filter(n=>(altarMap[n].d1q||0)+(altarMap[n].d1k||0)>0)
+      .map(n=>({name:n, q:altarMap[n].d1q, k:altarMap[n].d1k}));
+
+    // A欄 rowspan = 資料列 + 合計列
+    const regSpan = maxR + 1;
+
+    html += `<tr class="gap"><td colspan="11"></td></tr>`;
+
+    for(let i=0;i<maxR;i++){
+      const ln=leftA[i], rn=rightA[i];
+      const ls=ln?altarMap[ln]:null, rs=rn?altarMap[rn]:null;
+      const lt=ls?(ls.q+ls.k):0, rt=rs?(rs.q+rs.k):0;
+      html+=`<tr>
+        ${i===0?`<td class="ser cA" rowspan="${regSpan}">${esc(reg)}</td>`:''}
+        <td class="cB seq">${ln?i+1:''}</td>
+        <td class="cC">${ln?esc(ln):''}</td>
+        <td class="cD">${ls?(ls.q||''):''}</td>
+        <td class="cE">${ls?(ls.k||''):''}</td>
+        <td class="cF">${ls?(lt||''):''}</td>
+        <td class="cB seq">${rn?i+half+1:''}</td>
+        <td class="cC">${rn?esc(rn):''}</td>
+        <td class="cD">${rs?(rs.q||''):''}</td>
+        <td class="cE">${rs?(rs.k||''):''}</td>
+        <td class="cF">${rs?(rt||''):''}</td>
+      </tr>`;
+    }
+
+    // 合計列（仍在A欄 rowspan 範圍內）
+    let lQ=0,lK=0,rQ=0,rK=0;
+    leftA.forEach(n=>{lQ+=altarMap[n].q||0; lK+=altarMap[n].k||0;});
+    rightA.forEach(n=>{rQ+=altarMap[n].q||0; rK+=altarMap[n].k||0;});
+    html+=`<tr class="srow">
+      <td colspan="2">合計</td>
+      <td>${lQ}</td><td>${lK}</td><td>${lQ+lK}</td>
+      <td colspan="2">合計</td>
+      <td>${rQ}</td><td>${rK}</td><td>${rQ+rK}</td>
+    </tr>`;
+
+    // 第一天（獨立A欄群組，每列塞兩筆 + 小計列）
+    if(rd1.length>0){
+      const halfD=Math.ceil(rd1.length/2);
+      const d1SpanR=halfD+1;
+      let d1LQ2=0,d1LK2=0,d1RQ2=0,d1RK2=0;
+      for(let i=0;i<halfD;i++){
+        const a=rd1[i], b=rd1[i+halfD];
+        if(a){d1LQ2+=a.q;d1LK2+=a.k;}
+        if(b){d1RQ2+=b.q;d1RK2+=b.k;}
+        html+=`<tr class="d1row">
+          ${i===0?`<td class="ser cA" rowspan="${d1SpanR}" style="writing-mode:horizontal-tb;line-height:normal;">第一天</td>`:''}
+          <td class="cB seq">${a?(i+1):''}</td>
+          <td class="cC">${a?esc(a.name):''}</td>
+          <td class="cD">${a?(a.q||''):''}</td>
+          <td class="cE">${a?(a.k||''):''}</td>
+          <td class="cF">${a?((a.q+a.k)||''):''}</td>
+          <td class="cB seq">${b?(halfD+i+1):''}</td>
+          <td class="cC">${b?esc(b.name):''}</td>
+          <td class="cD">${b?(b.q||''):''}</td>
+          <td class="cE">${b?(b.k||''):''}</td>
+          <td class="cF">${b?((b.q+b.k)||''):''}</td>
+        </tr>`;
+      }
+      /* 第一天 小計列 */
+      html+=`<tr class="srow">
+        <td colspan="2">小計</td>
+        <td>${d1LQ2}</td><td>${d1LK2}</td>
+        <td>${d1LQ2+d1LK2}</td>
+        <td colspan="2">小計</td>
+        <td>${d1RQ2}</td><td>${d1RK2}</td>
+        <td>${d1RQ2+d1RK2}</td>
+      </tr>`;
+    }
+  });
+
+  html += `</tbody></table>`;
+
+  /* ── 底部統計 ── */
+  let totalQ=zcTotQ, totalK=zcTotK;
+  let totalD1Q=0, totalD1K=0;
+  // 正承系列第一天（分乾/坤累計）
+  zcDay1.forEach(a=>{ totalD1Q+=a.q; totalD1K+=a.k; });
+  regionKeys.forEach(reg=>{
+    Object.values(other[reg]).forEach(s=>{
+      totalQ+=s.q; totalK+=s.k;
+      totalD1Q+=s.d1q; totalD1K+=s.d1k;
+    });
+  });
+  const totalD1 = totalD1Q + totalD1K;
+
+  const sumLines = [];
+  // 大甲二區
+  let d2Day1Txt = zcDay1.length>0?`（+第一天 ${zcDay1.reduce((s,a)=>s+a.q+a.k,0)} 位）`:'';
+  sumLines.push(`${DAJIA2}：乾道 ${zcTotQ}＋ 坤道 ${zcTotK} ＝ ${zcTotQ+zcTotK} 位${d2Day1Txt}`);
+  regionKeys.forEach(reg=>{
+    let rQ=0,rK=0,rD1=0;
+    Object.values(other[reg]).forEach(s=>{rQ+=s.q;rK+=s.k;rD1+=s.d1q+s.d1k;});
+    const d1txt=rD1>0?`（+第一天 ${rD1} 位）`:'';
+    sumLines.push(`${reg}：乾道 ${rQ}＋ 坤道 ${rK} ＝ ${rQ+rK} 位${d1txt}`);
+  });
+
+  html+=`<table class="st sum-tbl">
+  <colgroup>
+    <col class="cA">
+    <col class="cB"><col class="cC">
+    <col class="cD"><col class="cE"><col class="cF">
+    <col class="cB"><col class="cC">
+    <col class="cD"><col class="cE"><col class="cF">
+  </colgroup>
+  <tbody>
+    <tr class="sum-big"><td colspan="11">班員人數 乾道 ${totalQ} ＋ 坤道 ${totalK}　　總計：${totalQ+totalK} 位</td></tr>
+    ${totalD1>0?`<tr class="sum-big sum-d1"><td colspan="11">第一天班員　乾道 ${totalD1Q} ＋ 坤道 ${totalD1K} = ${totalD1} 位</td></tr>`
+               :''}
+    ${sumLines.map(l=>`<tr class="sum-det"><td colspan="11">${l}</td></tr>`).join('')}
+  </tbody>
+  </table>`;
+
+  document.getElementById('wrap').innerHTML = html;
+}
+
+/* ── 輔助 ── */
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function showMsg(m,t){ const el=document.getElementById('msg'); el.textContent=m; el.className=t; }
+function clearAll(){
+  document.getElementById('datain').value='';
+  document.getElementById('t-date').value='';
+  document.getElementById('t-place').value='中興道場大甲二區正承佛院';
+  document.getElementById('wrap').innerHTML='<p style="color:#aaa;text-align:center;padding:50px 0;font-size:14px;">請輸入資料後按「執行核對」產生統計表</p>';
+  document.getElementById('msg').className='';
+  STATS=null;
+}
+
+/* ══════════════════════════════════
+   匯出 Excel（含完整表格格式）
+══════════════════════════════════ */
+function exportXL(){
+  if(!STATS){ showMsg('請先執行核對','err'); return; }
+  const {zc, other} = STATS;
+  const date  = document.getElementById('t-date').value.trim();
+  const place = document.getElementById('t-place').value.trim();
+
+  const wb = XLSX.utils.book_new();
+  const wsData = [];          // [row][col] 二維陣列
+  const merges = [];          // 合併儲存格
+  const styles = {};          // 暫存style (用 cell address)
+
+  /* helper: 取得當前行號(0-based) */
+  let R = 0;
+  const push = row => { wsData.push(row); R = wsData.length-1; };
+
+  /* ── 標題 ── */
+  push([date+place+'率性進修班系列各壇班員人數統計表','','','','','','','','','','']);
+  merges.push({s:{r:0,c:0},e:{r:0,c:10}});
+  push(['','','','','','','','','','','']);  // 空行
+
+  /* ── 表頭第一列 ── */
+  // A   B    C    D   E   F   G    H    I   J   K
+  push(['壇名', '', '壇名','國語','','小計','', '壇名','國語','','小計']);
+  const HR1 = R;
+  merges.push({s:{r:HR1,c:0},e:{r:HR1+1,c:0}});   // A 合併兩列
+  merges.push({s:{r:HR1,c:1},e:{r:HR1,c:2}});      // B-C 合併（壇名）左
+  merges.push({s:{r:HR1,c:3},e:{r:HR1,c:4}});      // D-E 國語左
+  merges.push({s:{r:HR1,c:5},e:{r:HR1+1,c:5}});    // F 小計合併兩列
+  merges.push({s:{r:HR1,c:6},e:{r:HR1,c:7}});      // G-H 壇名右
+  merges.push({s:{r:HR1,c:8},e:{r:HR1,c:9}});      // I-J 國語右
+  merges.push({s:{r:HR1,c:10},e:{r:HR1+1,c:10}});  // K 小計合併兩列
+
+  /* ── 表頭第二列 ── */
+  push(['','','','乾','坤','','','','乾','坤','']);
+  const HR2 = R;
+  merges.push({s:{r:HR2,c:1},e:{r:HR2,c:2}});      // B-C 空（已被HR1合併）
+
+  /* ── 正承系列 18 列 ── */
+  const zcStart = R+1;
+  for(let i=0;i<18;i++){
+    const ln=ZC_L[i], rn=ZC_R[i];
+    const ls=zc[ln]||newStat(), rs=zc[rn]||newStat();
+    push(['', i+1, ln, ls.q||'', ls.k||'', (ls.q+ls.k)||'',
+          i+19, rn, rs.q||'', rs.k||'', (rs.q+rs.k)||'']);
+  }
+  const zcEnd = R;
+
+  // A欄 rowspan（系列名稱，含合計列，正承系列固定 18資料+1合計=19列 → A5:A23）
+  merges.push({s:{r:zcStart,c:0},e:{r:zcEnd+1,c:0}});
+  wsData[zcStart][0]='正承系列';
+
+  /* ── 正承合計 ── */
+  let zcLQ=0,zcLK=0,zcRQ=0,zcRK=0;
+  ZC_L.forEach(n=>{zcLQ+=zc[n]?.q||0;zcLK+=zc[n]?.k||0;});
+  ZC_R.forEach(n=>{zcRQ+=zc[n]?.q||0;zcRK+=zc[n]?.k||0;});
+  push(['','合計','',zcLQ,zcLK,zcLQ+zcLK,'合計','',zcRQ,zcRK,zcRQ+zcRK]);
+  const zcSubR = R;
+  merges.push({s:{r:zcSubR,c:1},e:{r:zcSubR,c:2}});
+  merges.push({s:{r:zcSubR,c:6},e:{r:zcSubR,c:7}});
+
+  /* ── 正承第一天（獨立A欄群組，每列塞兩筆，B/C 與 G/H/I/J/K）── */
+  const zcDay1 = ZC.filter(n=>(zc[n]?.d1q||0)+(zc[n]?.d1k||0)>0)
+                   .map(n=>({name:n,q:zc[n].d1q,k:zc[n].d1k}));
+  if(zcDay1.length>0){
+    const d1Start=R+1;
+    const half=Math.ceil(zcDay1.length/2);
+    let d1LQ=0,d1LK=0,d1RQ=0,d1RK=0;
+    for(let i=0;i<half;i++){
+      const a=zcDay1[i], b=zcDay1[i+half];
+      if(a){d1LQ+=a.q;d1LK+=a.k;}
+      if(b){d1RQ+=b.q;d1RK+=b.k;}
+      push(['', a?(i+1):'', a?a.name:'', a?(a.q||''):'', a?(a.k||''):'', a?(a.q+a.k||''):'',
+            b?(half+i+1):'', b?b.name:'', b?(b.q||''):'', b?(b.k||''):'', b?(b.q+b.k||''):'']);
+    }
+    merges.push({s:{r:d1Start,c:0},e:{r:R+1,c:0}});
+    wsData[d1Start][0]='第一天';
+    // 第一天 小計列
+    push(['','小計','',d1LQ,d1LK,d1LQ+d1LK,'小計','',d1RQ,d1RK,d1RQ+d1RK]);
+    const d1SubR=R;
+    merges.push({s:{r:d1SubR,c:1},e:{r:d1SubR,c:2}});
+    merges.push({s:{r:d1SubR,c:6},e:{r:d1SubR,c:7}});
+  }
+
+  /* ── 其他地區 ── */
+  const regionKeys = Object.keys(other).filter(r=>r!=='學界');
+  if(other['學界']) regionKeys.push('學界');
+
+  regionKeys.forEach(reg=>{
+    const altarMap = other[reg];
+    const altarNames = Object.keys(altarMap);
+    if(!altarNames.length) return;
+
+    push(['','','','','','','','','','','']); // 空行分隔
+
+    const half=Math.ceil(altarNames.length/2);
+    const leftA=altarNames.slice(0,half);
+    const rightA=altarNames.slice(half);
+    const maxR=Math.max(leftA.length,rightA.length);
+
+    const regStart=R+1;
+    for(let i=0;i<maxR;i++){
+      const ln=leftA[i], rn=rightA[i];
+      const ls=ln?altarMap[ln]:null, rs=rn?altarMap[rn]:null;
+      push(['', ln?i+1:'', ln||'',
+            ls?(ls.q||''):'', ls?(ls.k||''):'', ls?((ls.q+ls.k)||''):'',
+            rn?i+half+1:'', rn||'',
+            rs?(rs.q||''):'', rs?(rs.k||''):'', rs?((rs.q+rs.k)||''):'']);
+    }
+    merges.push({s:{r:regStart,c:0},e:{r:R+1,c:0}});
+    wsData[regStart][0]=reg;
+
+    // 合計
+    let lQ=0,lK=0,rQ=0,rK=0;
+    leftA.forEach(n=>{lQ+=altarMap[n].q||0;lK+=altarMap[n].k||0;});
+    rightA.forEach(n=>{rQ+=altarMap[n].q||0;rK+=altarMap[n].k||0;});
+    push(['','合計','',lQ,lK,lQ+lK,'合計','',rQ,rK,rQ+rK]);
+    const sr=R;
+    merges.push({s:{r:sr,c:1},e:{r:sr,c:2}});
+    merges.push({s:{r:sr,c:6},e:{r:sr,c:7}});
+
+    // 第一天（獨立A欄群組，每列塞兩筆，B/C 與 G/H/I/J/K）
+    const rd1=altarNames.filter(n=>(altarMap[n].d1q||0)+(altarMap[n].d1k||0)>0)
+                        .map(n=>({name:n,q:altarMap[n].d1q,k:altarMap[n].d1k}));
+    if(rd1.length>0){
+      const d1s=R+1;
+      const half2=Math.ceil(rd1.length/2);
+      let d1LQ2=0,d1LK2=0,d1RQ2=0,d1RK2=0;
+      for(let i=0;i<half2;i++){
+        const a=rd1[i], b=rd1[i+half2];
+        if(a){d1LQ2+=a.q;d1LK2+=a.k;}
+        if(b){d1RQ2+=b.q;d1RK2+=b.k;}
+        push(['', a?(i+1):'', a?a.name:'', a?(a.q||''):'', a?(a.k||''):'', a?(a.q+a.k||''):'',
+              b?(half2+i+1):'', b?b.name:'', b?(b.q||''):'', b?(b.k||''):'', b?(b.q+b.k||''):'']);
+      }
+      merges.push({s:{r:d1s,c:0},e:{r:R+1,c:0}});
+      wsData[d1s][0]='第一天';
+      // 第一天 小計列
+      push(['','小計','',d1LQ2,d1LK2,d1LQ2+d1LK2,'小計','',d1RQ2,d1RK2,d1RQ2+d1RK2]);
+      const d1SubR2=R;
+      merges.push({s:{r:d1SubR2,c:1},e:{r:d1SubR2,c:2}});
+      merges.push({s:{r:d1SubR2,c:6},e:{r:d1SubR2,c:7}});
+    }
+  });
+
+  /* ── 底部統計 ── */
+  push(['','','','','','','','','','','']);
+  let totalQ=0,totalK=0,totalD1Q=0,totalD1K=0;
+  ZC.forEach(n=>{totalQ+=zc[n]?.q||0;totalK+=zc[n]?.k||0;});
+  zcDay1.forEach(a=>{totalD1Q +=a.q;totalD1K +=a.k});
+  regionKeys.forEach(reg=>{
+    Object.values(other[reg]).forEach(s=>{totalQ+=s.q;totalK+=s.k;totalD1Q+=s.d1q;totalD1K+=s.d1k;});
+  });
+  const totalD1 = totalD1Q + totalD1K;
+  push([`班員人數 乾道 ${totalQ} ＋ 坤道 ${totalK}　總計：${totalQ+totalK} 位`,'','','','','','','','','','']);
+  merges.push({s:{r:R,c:0},e:{r:R,c:10}});
+  if(totalD1>0){
+    push([`第一天班員 乾道 ${totalD1Q} ＋ 坤道 ${totalD1K} = ${totalD1} 位`,'','','','','','','','','','']);
+    merges.push({s:{r:R,c:0},e:{r:R,c:10}});
+  }
+
+  // 各地區明細，每區一行
+  let d2D1=0; zcDay1.forEach(a=>d2D1+=a.q+a.k);
+  const d2Txt=d2D1>0?`（+第一天 ${d2D1} 位）`:'';
+  push([`${DAJIA2}：乾道 ${zcLQ+zcRQ}＋ 坤道 ${zcLK+zcRK} ＝ ${zcLQ+zcRQ+zcLK+zcRK} 位${d2Txt}`,'','','','','','','','','','']);
+  merges.push({s:{r:R,c:0},e:{r:R,c:10}});
+  regionKeys.forEach(reg=>{
+    let rQ=0,rK=0,rD1=0;
+    Object.values(other[reg]).forEach(s=>{rQ+=s.q;rK+=s.k;rD1+=s.d1q+s.d1k;});
+    const d1txt=rD1>0?`（+第一天 ${rD1} 位）`:'';
+    push([`${reg}：乾道 ${rQ}＋ 坤道 ${rK} ＝ ${rQ+rK} 位${d1txt}`,'','','','','','','','','','']);
+    merges.push({s:{r:R,c:0},e:{r:R,c:10}});
+  });
+
+  /* ── 建立 worksheet ── */
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  ws['!merges'] = merges;
+
+  /* ── 欄寬 ── */
+  ws['!cols']=[
+    {wch:10},{wch:5},{wch:9},{wch:6},{wch:6},{wch:7},
+    {wch:5},{wch:9},{wch:6},{wch:6},{wch:7}
+  ];
+
+  /* ── 套用樣式（需要 SheetJS Pro，這裡用基本方式做框線） ──
+     SheetJS 免費版不支援 cellStyles，改為輸出後讓使用者自行加框線
+     但我們可以利用 !rows 設定列高 */
+  const numRows = wsData.length;
+  ws['!rows'] = Array(numRows).fill({hpt:16});
+
+  XLSX.utils.book_append_sheet(wb, ws, '統計表');
+
+  /* 也輸出一份原始資料 sheet */
+  const rawRows = parseTSV(document.getElementById('datain').value.trim());
+  if(rawRows.length>0){
+    const rawHdr = Object.keys(rawRows[0]);
+    const rawData = [rawHdr, ...rawRows.map(r=>rawHdr.map(h=>r[h]||''))];
+    const ws2 = XLSX.utils.aoa_to_sheet(rawData);
+    ws2['!cols'] = rawHdr.map(()=>({wch:12}));
+    XLSX.utils.book_append_sheet(wb, ws2, '原始資料');
+  }
+
+  XLSX.writeFile(wb, `${date||'未定'}法會各壇班員人數統計表.xlsx`);
+  showMsg('Excel 匯出完成！','ok');
+}
+</script>
+</body>
+</html>
