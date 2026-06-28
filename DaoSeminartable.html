@@ -16,7 +16,7 @@
   /* ───────── 🖥 螢幕顯示：表格本體 ───────── */
   --sc-h:   28px;   /* 螢幕｜表格「列高」 */
   --sc-fs:  13px;   /* 螢幕｜表格內文字「字體大小」 */
-  --sc-wA:  70px;   /* 螢幕｜A欄寬：系列／地區／第一天 名稱欄 */
+  --sc-wA:  60px;   /* 螢幕｜A欄寬：系列／地區／第一天 名稱欄 */
   --sc-wB:  26px;   /* 螢幕｜B欄＋G欄寬：序號欄 */
   --sc-wC:  50px;   /* 螢幕｜C欄＋H欄寬：壇名欄 */
   --sc-wD:  36px;   /* 螢幕｜D欄＋E欄＋I欄＋J欄寬：乾／坤人數欄（乾坤共用同一寬度） */
@@ -165,7 +165,7 @@ textarea#datain {
 .seq { color:#bbb; }
 .ser {
   font-weight:bold;
-  font-size:14px;      /* ← A欄文字大小：可在此直接修改px數值 */
+  font-size:13px;      /* ← A欄文字大小：可在此直接修改px數值 */
   background:#faf7f0;
   text-align:center;
   vertical-align:middle;
@@ -241,6 +241,9 @@ textarea#datain {
     padding-bottom:calc(var(--pr-sum-lh) * 1.5px) !important;
   }
   .gap { display:none !important; }
+  .hdr-l1 { font-size:32px !important; }  /* 列印：第一行標題（日期+地點）放大 */
+  .hdr-l2 { font-size:30px !important; }  /* 列印：第二行標題放大 */
+  .ser    { font-size:18px !important; }  /* 列印：A欄區別欄字體回復較大 */
 }
 </style>
 </head>
@@ -279,7 +282,7 @@ textarea#datain {
       <div class="sg-grid">
         <label>列高(px)</label><input type="number" id="sc-h"  value="28" min="14" max="60">
         <label>字體(px)</label><input type="number" id="sc-fs" value="13" min="8"  max="22">
-        <label>系列欄寬</label><input type="number" id="sc-wA" value="70" min="20" max="150">
+        <label>系列欄寬</label><input type="number" id="sc-wA" value="60" min="20" max="150">
         <label>序號欄寬</label><input type="number" id="sc-wB" value="26" min="16" max="60">
         <label>壇名欄寬</label><input type="number" id="sc-wC" value="50" min="30" max="120">
         <label>乾/坤欄寬</label><input type="number" id="sc-wD" value="36" min="18" max="80">
@@ -559,56 +562,21 @@ function renderTable({zc, other}){
     <td>${zcRQ+zcRK}</td>
   </tr>`;
 
-  /* ── 正承第一天（獨立A欄群組，每列塞兩筆）── */
-  if(zcDay1.length>0){
-    const halfZ=Math.ceil(zcDay1.length/2);
-    const d1Span=halfZ+1; // 資料列 + 小計列
-    let d1LQ=0,d1LK=0,d1RQ=0,d1RK=0;
-    for(let i=0;i<halfZ;i++){
-      const a=zcDay1[i], b=zcDay1[i+halfZ];
-      if(a){d1LQ+=a.q;d1LK+=a.k;}
-      if(b){d1RQ+=b.q;d1RK+=b.k;}
-      html+=`<tr class="d1row">
-        ${i===0?`<td class="ser cA" rowspan="${d1Span}" style="writing-mode:horizontal-tb;line-height:normal;">第一天</td>`:''}
-        <td class="cB seq">${a?(i+1):''}</td>
-        <td class="cC">${a?esc(a.name):''}</td>
-        <td class="cD">${a?(a.q||''):''}</td>
-        <td class="cE">${a?(a.k||''):''}</td>
-        <td class="cF">${a?((a.q+a.k)||''):''}</td>
-        <td class="cB seq">${b?(halfZ+i+1):''}</td>
-        <td class="cC">${b?esc(b.name):''}</td>
-        <td class="cD">${b?(b.q||''):''}</td>
-        <td class="cE">${b?(b.k||''):''}</td>
-        <td class="cF">${b?((b.q+b.k)||''):''}</td>
-      </tr>`;
-    }
-    /* 第一天 小計列 */
-    html+=`<tr class="srow">
-      <td colspan="2">小計</td>
-      <td>${d1LQ}</td><td>${d1LK}</td>
-      <td>${d1LQ+d1LK}</td>
-      <td colspan="2">小計</td>
-      <td>${d1RQ}</td><td>${d1RK}</td>
-      <td>${d1RQ+d1RK}</td>
-    </tr>`;
-  }
-
   /* ── 其他地區 ── */
   regionKeys.forEach(reg=>{
     const altarMap = other[reg];
     const altarNames = Object.keys(altarMap);
     if(!altarNames.length) return;
 
-    // 分左右
+    // 若此地區全部班員都是第一天（q+k 皆為 0），不顯示區塊，只讓人出現在底部第一天
+    const hasNonDay1 = altarNames.some(n=>(altarMap[n].q||0)+(altarMap[n].k||0)>0);
+    if(!hasNonDay1) return;
+
+    // 分左右（只計非第一天的壇）
     const half = Math.ceil(altarNames.length/2);
     const leftA = altarNames.slice(0,half);
     const rightA = altarNames.slice(half);
     const maxR = Math.max(leftA.length, rightA.length);
-
-    // 第一天
-    const rd1 = altarNames
-      .filter(n=>(altarMap[n].d1q||0)+(altarMap[n].d1k||0)>0)
-      .map(n=>({name:n, q:altarMap[n].d1q, k:altarMap[n].d1k}));
 
     // A欄 rowspan = 資料列 + 合計列
     const regSpan = maxR + 1;
@@ -620,7 +588,7 @@ function renderTable({zc, other}){
       const ls=ln?altarMap[ln]:null, rs=rn?altarMap[rn]:null;
       const lt=ls?(ls.q+ls.k):0, rt=rs?(rs.q+rs.k):0;
       html+=`<tr>
-        ${i===0?`<td class="ser cA" rowspan="${regSpan}">${esc(reg)}</td>`:''}
+        ${i===0?`<td class="ser cA" rowspan="${regSpan}">${serHtml(reg)}</td>`:''}
         <td class="cB seq">${ln?i+1:''}</td>
         <td class="cC">${ln?esc(ln):''}</td>
         <td class="cD">${ls?(ls.q||''):''}</td>
@@ -644,41 +612,50 @@ function renderTable({zc, other}){
       <td colspan="2">合計</td>
       <td>${rQ}</td><td>${rK}</td><td>${rQ+rK}</td>
     </tr>`;
+  });
 
-    // 第一天（獨立A欄群組，每列塞兩筆 + 小計列）
-    if(rd1.length>0){
-      const halfD=Math.ceil(rd1.length/2);
-      const d1SpanR=halfD+1;
-      let d1LQ2=0,d1LK2=0,d1RQ2=0,d1RK2=0;
-      for(let i=0;i<halfD;i++){
-        const a=rd1[i], b=rd1[i+halfD];
-        if(a){d1LQ2+=a.q;d1LK2+=a.k;}
-        if(b){d1RQ2+=b.q;d1RK2+=b.k;}
-        html+=`<tr class="d1row">
-          ${i===0?`<td class="ser cA" rowspan="${d1SpanR}" style="writing-mode:horizontal-tb;line-height:normal;">第一天</td>`:''}
-          <td class="cB seq">${a?(i+1):''}</td>
-          <td class="cC">${a?esc(a.name):''}</td>
-          <td class="cD">${a?(a.q||''):''}</td>
-          <td class="cE">${a?(a.k||''):''}</td>
-          <td class="cF">${a?((a.q+a.k)||''):''}</td>
-          <td class="cB seq">${b?(halfD+i+1):''}</td>
-          <td class="cC">${b?esc(b.name):''}</td>
-          <td class="cD">${b?(b.q||''):''}</td>
-          <td class="cE">${b?(b.k||''):''}</td>
-          <td class="cF">${b?((b.q+b.k)||''):''}</td>
-        </tr>`;
-      }
-      /* 第一天 小計列 */
-      html+=`<tr class="srow">
-        <td colspan="2">小計</td>
-        <td>${d1LQ2}</td><td>${d1LK2}</td>
-        <td>${d1LQ2+d1LK2}</td>
-        <td colspan="2">小計</td>
-        <td>${d1RQ2}</td><td>${d1RK2}</td>
-        <td>${d1RQ2+d1RK2}</td>
+  /* ── 所有地區第一天（統一收集，放最底部） ── */
+  // 收集正承系列第一天 + 所有其他地區第一天，合成一個清單
+  const allDay1 = [
+    ...zcDay1,
+    ...regionKeys.flatMap(reg=>{
+      const altarMap = other[reg];
+      return Object.keys(altarMap)
+        .filter(n=>(altarMap[n].d1q||0)+(altarMap[n].d1k||0)>0)
+        .map(n=>({name:n, q:altarMap[n].d1q, k:altarMap[n].d1k}));
+    })
+  ];
+
+  if(allDay1.length>0){
+    html += `<tr class="gap"><td colspan="11"></td></tr>`;
+    const halfAll = Math.ceil(allDay1.length/2);
+    const d1Span = halfAll + 1;
+    let d1LQ=0,d1LK=0,d1RQ=0,d1RK=0;
+    for(let i=0;i<halfAll;i++){
+      const a=allDay1[i], b=allDay1[i+halfAll];
+      if(a){d1LQ+=a.q;d1LK+=a.k;}
+      if(b){d1RQ+=b.q;d1RK+=b.k;}
+      html+=`<tr class="d1row">
+        ${i===0?`<td class="ser cA" rowspan="${d1Span}" style="writing-mode:horizontal-tb;line-height:normal;font-size:11px;">第一天</td>`:''}
+        <td class="cB seq">${a?(i+1):''}</td>
+        <td class="cC">${a?esc(a.name):''}</td>
+        <td class="cD">${a?(a.q||''):''}</td>
+        <td class="cE">${a?(a.k||''):''}</td>
+        <td class="cF">${a?((a.q+a.k)||''):''}</td>
+        <td class="cB seq">${b?(halfAll+i+1):''}</td>
+        <td class="cC">${b?esc(b.name):''}</td>
+        <td class="cD">${b?(b.q||''):''}</td>
+        <td class="cE">${b?(b.k||''):''}</td>
+        <td class="cF">${b?((b.q+b.k)||''):''}</td>
       </tr>`;
     }
-  });
+    html+=`<tr class="srow">
+      <td colspan="2">小計</td>
+      <td>${d1LQ}</td><td>${d1LK}</td><td>${d1LQ+d1LK}</td>
+      <td colspan="2">小計</td>
+      <td>${d1RQ}</td><td>${d1RK}</td><td>${d1RQ+d1RK}</td>
+    </tr>`;
+  }
 
   html += `</tbody></table>`;
 
@@ -730,6 +707,13 @@ function renderTable({zc, other}){
 
 /* ── 輔助 ── */
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+/* A欄區別名稱：四個字→前兩字<br>後兩字；五字以上→每字縱排 */
+function serHtml(text){
+  if(!text) return '';
+  if(text.length===4) return esc(text.slice(0,2))+'<br>'+esc(text.slice(2));
+  if(text.length>=5)  return text.split('').map(esc).join('<br>');
+  return esc(text);
+}
 function showMsg(m,t){ const el=document.getElementById('msg'); el.textContent=m; el.className=t; }
 function clearAll(){
   document.getElementById('datain').value='';
@@ -785,12 +769,29 @@ async function exportXL(){
     return s;
   }
 
+  /* ── 輔助：A欄區別名稱格式化 ──
+     四個字 → 前兩字＋換行＋後兩字（例如「大甲三區」→「大甲\n三區」）
+     其餘長度 → 每個字之間加換行，縱向排列（例如「正承系列」→「正\n承\n系\n列」） */
+  function fmtSerLabel(text) {
+    if (!text) return text;
+    if (text === '正承系列') {
+      // 縱向：每字之間換行
+      return text.split('').join('\n');
+    }
+    if (text.length === 4) {
+      // 四個字：前兩字＋換行＋後兩字
+      return text.slice(0,2) + '\n' + text.slice(2);
+    }
+    return text;
+  }
+
   /* ── 常用樣式預設 ── */
   const S = {
     title1 : mkStyle({bold:true, sz:16, halign:'center', border:false}),
     title2 : mkStyle({bold:true, sz:14, halign:'center', border:false}),
+    ts     : mkStyle({sz:9, halign:'right', color:'FF888888', border:false, italic:true}),
     hdr    : mkStyle({bg:CLR.hdrBg, bold:true, sz:11}),
-    ser    : mkStyle({bg:CLR.serBg, bold:true, sz:12, valign:'middle', wrap:true}),
+    ser    : mkStyle({bg:CLR.serBg, bold:true, sz:11, valign:'middle', wrap:true}),
     data   : mkStyle({sz:11}),
     seq    : mkStyle({sz:11, color:CLR.seqFg}),
     sub    : mkStyle({bg:CLR.subBg, bold:true, sz:11}),
@@ -860,8 +861,15 @@ async function exportXL(){
   const titleLine2 = `率性進修班各壇班員人數統計表`;
   addRow([{v:titleLine1, s:S.title1},...Array(10).fill({v:'',s:S.empty})], 24);
   merge(1,1,1,11);
-  addRow([{v:titleLine2, s:S.title2},...Array(10).fill({v:'',s:S.empty})], 22);
-  merge(2,1,2,11);
+  const nowXL = new Date();
+  const tsStr = nowXL.getHours().toString().padStart(2,'0')+':'+nowXL.getMinutes().toString().padStart(2,'0');
+  addRow([
+    {v:'', s:S.empty},
+    {v:titleLine2, s:S.title2},
+    ...Array(8).fill({v:'', s:S.empty}),
+    {v:tsStr, s:S.ts},
+  ], 22);
+  merge(2,2,2,10);
 
   /* ═══ 表頭（兩列） ═══ */
   const HR1 = addRow([
@@ -903,7 +911,7 @@ async function exportXL(){
     const ln=ZC_L[i], rn=ZC_R[i];
     const ls=zc[ln]||newStat(), rs=zc[rn]||newStat();
     addRow([
-      {v:(i===0?'正承系列':''), s:S.ser},
+      {v:(i===0?fmtSerLabel('正承系列'):''), s:S.ser},
       {v:i+1,      s:S.seq},
       {v:ln,       s:S.data},
       {v:ls.q||'', s:S.data},
@@ -929,43 +937,6 @@ async function exportXL(){
   merge(zcSubRow, 2, zcSubRow, 3);     // 合計 B-C
   merge(zcSubRow, 7, zcSubRow, 8);     // 合計 G-H
 
-  /* ═══ 正承第一天 ═══ */
-  const zcDay1 = ZC.filter(n=>(zc[n]?.d1q||0)+(zc[n]?.d1k||0)>0)
-                   .map(n=>({name:n,q:zc[n].d1q,k:zc[n].d1k}));
-  if(zcDay1.length>0){
-    const half=Math.ceil(zcDay1.length/2);
-    let d1LQ=0,d1LK=0,d1RQ=0,d1RK=0;
-    const d1DataStart=curRow+1;
-    for(let i=0;i<half;i++){
-      const a=zcDay1[i], b=zcDay1[i+half];
-      if(a){d1LQ+=a.q;d1LK+=a.k;}
-      if(b){d1RQ+=b.q;d1RK+=b.k;}
-      addRow([
-        {v:(i===0?'第一天':''), s:S.ser},
-        {v:a?(i+1):'',   s:S.seq},
-        {v:a?a.name:'',  s:S.d1},
-        {v:a?(a.q||''):'', s:S.d1},
-        {v:a?(a.k||''):'', s:S.d1},
-        {v:a?((a.q+a.k)||''):'', s:S.d1sub},
-        {v:b?(half+i+1):'', s:S.seq},
-        {v:b?b.name:'',  s:S.d1},
-        {v:b?(b.q||''):'', s:S.d1},
-        {v:b?(b.k||''):'', s:S.d1},
-        {v:b?((b.q+b.k)||''):'', s:S.d1sub},
-      ], 17);
-    }
-    const d1SubRow=addRow([
-      {v:'', s:S.ser},
-      {v:'小計', s:S.d1sub},{v:'', s:S.d1sub},
-      {v:d1LQ,s:S.d1sub},{v:d1LK,s:S.d1sub},{v:d1LQ+d1LK,s:S.d1sub},
-      {v:'小計',s:S.d1sub},{v:'',s:S.d1sub},
-      {v:d1RQ,s:S.d1sub},{v:d1RK,s:S.d1sub},{v:d1RQ+d1RK,s:S.d1sub},
-    ], 17);
-    merge(d1DataStart,1,d1SubRow,1);
-    merge(d1SubRow,2,d1SubRow,3);
-    merge(d1SubRow,7,d1SubRow,8);
-  }
-
   /* ═══ 其他地區 ═══ */
   // 地區排序：一般地區在前，「其他」倒數第二，「學界」最後
   const regionKeys = Object.keys(other).filter(r=>r!=='學界' && r!=='其他');
@@ -976,6 +947,10 @@ async function exportXL(){
     const altarMap  = other[reg];
     const altarNames= Object.keys(altarMap);
     if(!altarNames.length) return;
+
+    // 若此地區全部班員都是第一天（q+k 皆為 0），不顯示區塊
+    const hasNonDay1xl = altarNames.some(n=>(altarMap[n].q||0)+(altarMap[n].k||0)>0);
+    if(!hasNonDay1xl) return;
 
     // 空白分隔列
     addRow(Array(11).fill({v:'',s:S.empty}), 6);
@@ -990,7 +965,7 @@ async function exportXL(){
       const ln=leftA[i], rn=rightA[i];
       const ls=ln?altarMap[ln]:null, rs=rn?altarMap[rn]:null;
       addRow([
-        {v:(i===0?reg:''), s:S.ser},
+        {v:(i===0?fmtSerLabel(reg):''), s:S.ser},
         {v:ln?i+1:'',     s:S.seq},
         {v:ln||'',        s:S.data},
         {v:ls?(ls.q||''):'', s:S.data},
@@ -1018,43 +993,54 @@ async function exportXL(){
     merge(regSubRow,2,regSubRow,3);
     merge(regSubRow,7,regSubRow,8);
 
-    // 地區第一天
-    const rd1=altarNames.filter(n=>(altarMap[n].d1q||0)+(altarMap[n].d1k||0)>0)
-                        .map(n=>({name:n,q:altarMap[n].d1q,k:altarMap[n].d1k}));
-    if(rd1.length>0){
-      const half2=Math.ceil(rd1.length/2);
-      let d1LQ2=0,d1LK2=0,d1RQ2=0,d1RK2=0;
-      const d1s2=curRow+1;
-      for(let i=0;i<half2;i++){
-        const a=rd1[i],b=rd1[i+half2];
-        if(a){d1LQ2+=a.q;d1LK2+=a.k;}
-        if(b){d1RQ2+=b.q;d1RK2+=b.k;}
-        addRow([
-          {v:(i===0?'第一天':''), s:S.ser},
-          {v:a?(i+1):'',   s:S.seq},
-          {v:a?a.name:'',  s:S.d1},
-          {v:a?(a.q||''):'', s:S.d1},
-          {v:a?(a.k||''):'', s:S.d1},
-          {v:a?((a.q+a.k)||''):'', s:S.d1sub},
-          {v:b?(half2+i+1):'', s:S.seq},
-          {v:b?b.name:'',  s:S.d1},
-          {v:b?(b.q||''):'', s:S.d1},
-          {v:b?(b.k||''):'', s:S.d1},
-          {v:b?((b.q+b.k)||''):'', s:S.d1sub},
-        ], 17);
-      }
-      const d1SubRow2=addRow([
-        {v:'',s:S.ser},
-        {v:'小計',s:S.d1sub},{v:'',s:S.d1sub},
-        {v:d1LQ2,s:S.d1sub},{v:d1LK2,s:S.d1sub},{v:d1LQ2+d1LK2,s:S.d1sub},
-        {v:'小計',s:S.d1sub},{v:'',s:S.d1sub},
-        {v:d1RQ2,s:S.d1sub},{v:d1RK2,s:S.d1sub},{v:d1RQ2+d1RK2,s:S.d1sub},
-      ], 17);
-      merge(d1s2,1,d1SubRow2,1);
-      merge(d1SubRow2,2,d1SubRow2,3);
-      merge(d1SubRow2,7,d1SubRow2,8);
-    }
   });
+
+  /* ═══ 所有地區第一天（統一收集，放最底部） ═══ */
+  const zcDay1 = ZC.filter(n=>(zc[n]?.d1q||0)+(zc[n]?.d1k||0)>0)
+                   .map(n=>({name:n,q:zc[n].d1q,k:zc[n].d1k}));
+  const allDay1XL = [
+    ...zcDay1,
+    ...regionKeys.flatMap(reg=>{
+      const altarMap = other[reg];
+      return Object.keys(altarMap)
+        .filter(n=>(altarMap[n].d1q||0)+(altarMap[n].d1k||0)>0)
+        .map(n=>({name:n, q:altarMap[n].d1q, k:altarMap[n].d1k}));
+    })
+  ];
+  if(allDay1XL.length>0){
+    addRow(Array(11).fill({v:'',s:S.empty}), 6);
+    const halfA=Math.ceil(allDay1XL.length/2);
+    let d1LQ=0,d1LK=0,d1RQ=0,d1RK=0;
+    const d1DataStart=curRow+1;
+    for(let i=0;i<halfA;i++){
+      const a=allDay1XL[i], b=allDay1XL[i+halfA];
+      if(a){d1LQ+=a.q;d1LK+=a.k;}
+      if(b){d1RQ+=b.q;d1RK+=b.k;}
+      addRow([
+        {v:(i===0?fmtSerLabel('第一天'):''), s:S.ser},
+        {v:a?(i+1):'',   s:S.seq},
+        {v:a?a.name:'',  s:S.d1},
+        {v:a?(a.q||''):'', s:S.d1},
+        {v:a?(a.k||''):'', s:S.d1},
+        {v:a?((a.q+a.k)||''):'', s:S.d1sub},
+        {v:b?(halfA+i+1):'', s:S.seq},
+        {v:b?b.name:'',  s:S.d1},
+        {v:b?(b.q||''):'', s:S.d1},
+        {v:b?(b.k||''):'', s:S.d1},
+        {v:b?((b.q+b.k)||''):'', s:S.d1sub},
+      ], 17);
+    }
+    const d1SubRow=addRow([
+      {v:'', s:S.ser},
+      {v:'小計', s:S.d1sub},{v:'', s:S.d1sub},
+      {v:d1LQ,s:S.d1sub},{v:d1LK,s:S.d1sub},{v:d1LQ+d1LK,s:S.d1sub},
+      {v:'小計',s:S.d1sub},{v:'',s:S.d1sub},
+      {v:d1RQ,s:S.d1sub},{v:d1RK,s:S.d1sub},{v:d1RQ+d1RK,s:S.d1sub},
+    ], 17);
+    merge(d1DataStart,1,d1SubRow,1);
+    merge(d1SubRow,2,d1SubRow,3);
+    merge(d1SubRow,7,d1SubRow,8);
+  }
 
   /* ═══ 底部統計 ═══ */
   addRow(Array(11).fill({v:'',s:S.empty}), 6);
