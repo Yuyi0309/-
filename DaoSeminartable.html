@@ -18,7 +18,7 @@
   --sc-fs:  13px;   /* 螢幕｜表格內文字「字體大小」 */
   --sc-wA:  60px;   /* 螢幕｜A欄寬：系列／地區／第一天 名稱欄 */
   --sc-wB:  26px;   /* 螢幕｜B欄＋G欄寬：序號欄 */
-  --sc-wC:  50px;   /* 螢幕｜C欄＋H欄寬：壇名欄 */
+  --sc-wC:  60px;   /* 螢幕｜C欄＋H欄寬：壇名欄 */
   --sc-wD:  36px;   /* 螢幕｜D欄＋E欄＋I欄＋J欄寬：乾／坤人數欄（乾坤共用同一寬度） */
   --sc-wE:  36px;   /* （此值由JS自動同步為與--sc-wD相同，不需單獨調整） */
   --sc-wF:  40px;   /* 螢幕｜F欄＋K欄寬：小計欄 */
@@ -41,13 +41,8 @@
   --pr-sum-fs: 24px;   /* 列印｜底部統計文字大小（基準值，大計/明細會依此比例放大縮小） */
   --pr-sum-lh: 1.7;    /* 列印｜底部統計「每行高度」倍數（數字越大行距越高，無單位） */
 
-  /* ───────── 🖨 列印：底部統計欄寬（固定數值，如需調整請直接修改這裡的 px 數字） ───────── */
-  --pr-sum-wA: 74px;   /* 列印｜統計區 系列欄寬 */
-  --pr-sum-wB: 22px;   /* 列印｜統計區 序號欄寬 */
-  --pr-sum-wC: 60px;   /* 列印｜統計區 壇名欄寬 */
-  --pr-sum-wD: 54px;   /* 列印｜統計區 乾欄寬 */
-  --pr-sum-wE: 54px;   /* 列印｜統計區 坤欄寬 */
-  --pr-sum-wF: 66px;   /* 列印｜統計區 小計欄寬 */
+  /* 底部統計欄寬已改為直接沿用上方主表格的 --pr-wA ~ --pr-wF，
+     確保無論如何調整主表格欄寬，底部統計區的框線都會自動對齊，不再需要獨立設定。 */
 
   /* ───────── 🖨 列印：底部統計字體與行高（固定數值，如需調整請直接修改這裡） ───────── */
   /* --pr-sum-fs 與 --pr-sum-lh 仍由 JS applyVars() 套用，預設值在下方已設好 */
@@ -174,13 +169,10 @@ textarea#datain {
   max-width:var(--sc-wA);
 }
 
-/* ══ 底部統計（含「乾道/坤道/總計」大計 與 各區明細）══ */
-.sum-tbl {
-  border-top:none; margin-top:-1px;  /* 與主表格無縫接合 */
-  table-layout:fixed;                /* 必須設 fixed，col 欄寬才會生效 */
-  width:auto;
-}
-.sum-tbl td {
+/* ══ 底部統計（含「乾道/坤道/總計」大計 與 各區明細）══
+   注意：這些列現在直接併入主表格（同一個 <table>），
+   不再另外用一張表格拼接，框線永遠與上方欄位對齊，不會再有對不齊的問題。 */
+.sum-big td, .sum-d1 td, .sum-det td {
   text-align:left; white-space:normal; overflow:visible;
   height:auto;  /* 不套用 --sc-h/--pr-h 列高，改用下方 padding 控制行高 */
 }
@@ -202,13 +194,23 @@ textarea#datain {
   font-size:calc(var(--sc-sum-fs) + 1px) !important;  /* sum-big 是 +5px，這裡 +1px = 差 4px */
 }
 
+/* ══ 列印頁面邊界：上下保留 5mm，左右改為 1mm ══ */
+@page {
+  margin: 5mm 1mm;
+}
+
 /* ══ 列印（會覆蓋上面螢幕用的數值，改用 --pr-* 變數） ══ */
 @media print {
+  /* 強制列印背景色／網底，否則瀏覽器預設會把背景色全部拿掉（見下方說明） */
+  * { -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; color-adjust:exact !important; }
   body { background:#fff; }
   #ctrl { display:none !important; }
   #preview { padding:0; }
-  .wrap { border:none; box-shadow:none; padding:4px; }
-  .st { font-size:var(--pr-fs) !important; }       /* 列印：表格文字大小 → --pr-fs */
+  .wrap { border:none; box-shadow:none; padding:0; }
+  /* 表格寬度改回依照下方 --pr-w* 各欄寬度總和決定，不再強制撐滿整頁，
+     避免因撐滿到印表機無法列印的邊緣範圍，導致內容被放大、邊線被裁掉。
+     如果想讓表格更寬、更貼近紙張邊緣，請直接調整下方各欄寬度數值即可。 */
+  .st { font-size:var(--pr-fs) !important; }  /* 列印：表格文字大小 → --pr-fs */
   .st td,.st th { height:var(--pr-h) !important; } /* 列印：表格列高 → --pr-h */
   .cA { width:var(--pr-wA) !important; }   /* 列印：A欄寬 → --pr-wA */
   .cB { width:var(--pr-wB) !important; }   /* 列印：B/G欄寬 → --pr-wB */
@@ -216,14 +218,7 @@ textarea#datain {
   .cD { width:var(--pr-wD) !important; }   /* 列印：D/I欄寬 → --pr-wD */
   .cE { width:var(--pr-wE) !important; }   /* 列印：E/J欄寬 → --pr-wE */
   .cF { width:var(--pr-wF) !important; }   /* 列印：F/K欄寬 → --pr-wF */
-  /* 列印：底部統計區欄寬（使用獨立 --pr-sum-w* 變數，可在控制面板單獨微調） */
-  .sum-tbl .cA { width:var(--pr-sum-wA) !important; }
-  .sum-tbl .cB { width:var(--pr-sum-wB) !important; }
-  .sum-tbl .cC { width:var(--pr-sum-wC) !important; }
-  .sum-tbl .cD { width:var(--pr-sum-wD) !important; }
-  .sum-tbl .cE { width:var(--pr-sum-wE) !important; }
-  .sum-tbl .cF { width:var(--pr-sum-wF) !important; }
-  .sum-tbl td { height:auto !important; }
+  .sum-big td, .sum-d1 td, .sum-det td { height:auto !important; }
   .sum-big td {
     font-size:calc(var(--pr-sum-fs) + 3px) !important;   /* 列印：大計文字大小 → --pr-sum-fs */
     padding-top:calc(var(--pr-sum-lh) * 2px) !important; /* 列印：大計行的上下留白 → --pr-sum-lh */
@@ -284,7 +279,7 @@ textarea#datain {
         <label>字體(px)</label><input type="number" id="sc-fs" value="13" min="8"  max="22">
         <label>系列欄寬</label><input type="number" id="sc-wA" value="60" min="20" max="150">
         <label>序號欄寬</label><input type="number" id="sc-wB" value="26" min="16" max="60">
-        <label>壇名欄寬</label><input type="number" id="sc-wC" value="50" min="30" max="120">
+        <label>壇名欄寬</label><input type="number" id="sc-wC" value="60" min="30" max="120">
         <label>乾/坤欄寬</label><input type="number" id="sc-wD" value="36" min="18" max="80">
         <label>小計欄寬</label><input type="number" id="sc-wF" value="40" min="20" max="80">
         <label>底部統計字體</label><input type="number" id="sc-sum-fs" value="13" min="8" max="30">
@@ -303,7 +298,7 @@ textarea#datain {
         <label>小計欄寬</label><input type="number" id="pr-wF" value="60" min="16" max="100">
       </div>
     </div>
-    <!-- 底部統計區欄寬已固定寫在 CSS :root 變數中，請直接修改 --pr-sum-* 的數值 -->
+    <!-- 底部統計區欄寬已改為自動沿用上方「系列/序號/壇名/乾坤/小計欄寬」設定，調整上面即可同步套用 -->
   </div>
 
   <!-- 資料輸入 -->
@@ -341,6 +336,25 @@ const ZC_L = ZC.slice(0,18);
 const ZC_R = ZC.slice(18,36);
 const DAJIA2 = '大甲二區';
 
+/* ── 區別固定排序（正承系列固定最前面，已由zc獨立處理；以下為其餘地區優先順序） ── */
+const REGION_ORDER = ['大甲一區','大甲三區','大屯一區','大屯二區','大屯三區','和美一區','和美二區'];
+
+/* ── 依固定順序＋剩餘地區＋其他＋學界，排出完整地區清單 ── */
+function sortRegionKeys(other){
+  const allRegions = Object.keys(other).filter(r=>r!=='學界' && r!=='其他');
+  const priorityRegions  = REGION_ORDER.filter(r=>allRegions.includes(r));
+  const remainingRegions = allRegions.filter(r=>!REGION_ORDER.includes(r));
+  const regionKeys = [...priorityRegions, ...remainingRegions];
+  if(other['其他']) regionKeys.push('其他');
+  if(other['學界']) regionKeys.push('學界');
+  return regionKeys;
+}
+
+/* ── 篩選出「非僅第一天」的壇名（只有第一天班員的壇不列入區別本體，改放進第一天區塊） ── */
+function altarsExcludingDay1Only(altarMap){
+  return Object.keys(altarMap).filter(n=>(altarMap[n].q||0)+(altarMap[n].k||0)>0);
+}
+
 /* ── 套用 CSS 變數 ── */
 function applyVars() {
   const s = document.documentElement.style;
@@ -367,10 +381,10 @@ function applyVars() {
   // 底部統計區字體與行高（從螢幕控制面板讀取，列印時覆蓋為 :root 中的固定值）
   s.setProperty('--sc-sum-fs', g('sc-sum-fs')+'px');
   s.setProperty('--sc-sum-lh', gf('sc-sum-lh'));
-  // 底部統計區列印欄寬固定於 CSS :root，不透過 JS 動態設定，如需調整請直接修改 :root 中 --pr-sum-w* 數值
+  // 底部統計區欄寬已改用主表格的 --pr-w* 變數，會隨上方欄寬設定自動同步，不需另外處理
 }
 
-/* syncSumCols 已移除：底部統計區欄寬直接固定在 CSS :root 變數中 */
+/* syncSumCols 已移除：底部統計區欄寬已改為自動沿用主表格的 --pr-w* 變數 */
 
 document.querySelectorAll('.sg-grid input').forEach(el=>el.addEventListener('input',applyVars));
 applyVars();
@@ -477,10 +491,8 @@ function renderTable({zc, other}){
   const now   = new Date();
   const tm    = now.getHours().toString().padStart(2,'0')+':'+now.getMinutes().toString().padStart(2,'0');
 
-  // 地區排序：一般地區在前，「其他」倒數第二，「學界」最後
-  const regionKeys = Object.keys(other).filter(r=>r!=='學界' && r!=='其他');
-  if(other['其他']) regionKeys.push('其他');
-  if(other['學界']) regionKeys.push('學界');
+  // 地區排序：固定優先順序在前，其餘一般地區接續，「其他」倒數第二，「學界」最後
+  const regionKeys = sortRegionKeys(other);
 
   // ── 計算正承合計 ──
   let zcLQ=0,zcLK=0,zcRQ=0,zcRK=0;
@@ -517,7 +529,7 @@ function renderTable({zc, other}){
   </colgroup>
   <thead>
     <tr class="hrow">
-      <th rowspan="2">壇&nbsp;名</th>
+      <th rowspan="2">區&nbsp;別</th>
       <th colspan="2" rowspan="2">壇&nbsp;名</th>
       <th colspan="2">國語</th>
       <th rowspan="2">小計</th>
@@ -565,12 +577,9 @@ function renderTable({zc, other}){
   /* ── 其他地區 ── */
   regionKeys.forEach(reg=>{
     const altarMap = other[reg];
-    const altarNames = Object.keys(altarMap);
+    // 只有第一天班員的壇名不列入區別本體，改放進最底部「第一天」區塊
+    const altarNames = altarsExcludingDay1Only(altarMap);
     if(!altarNames.length) return;
-
-    // 若此地區全部班員都是第一天（q+k 皆為 0），不顯示區塊，只讓人出現在底部第一天
-    const hasNonDay1 = altarNames.some(n=>(altarMap[n].q||0)+(altarMap[n].k||0)>0);
-    if(!hasNonDay1) return;
 
     // 分左右（只計非第一天的壇）
     const half = Math.ceil(altarNames.length/2);
@@ -657,9 +666,7 @@ function renderTable({zc, other}){
     </tr>`;
   }
 
-  html += `</tbody></table>`;
-
-  /* ── 底部統計 ── */
+  /* ── 底部統計（直接併入同一張表格的 tbody，不再另起新表格，確保框線永遠對齊） ── */
   let totalQ=zcTotQ, totalK=zcTotK;
   let totalD1Q=0, totalD1K=0;
   // 正承系列第一天（分乾/坤累計）
@@ -686,21 +693,14 @@ function renderTable({zc, other}){
     sumLines.push(`${reg}：乾道 ${rQ}＋ 坤道 ${rK} ＝ ${rQ+rK} 位${d1txt}`);
   });
 
-  html+=`<table class="st sum-tbl">
-  <colgroup>
-    <col class="cA">
-    <col class="cB"><col class="cC">
-    <col class="cD"><col class="cE"><col class="cF">
-    <col class="cB"><col class="cC">
-    <col class="cD"><col class="cE"><col class="cF">
-  </colgroup>
-  <tbody>
-    <tr class="sum-big"><td colspan="11">班員人數 乾道 ${totalQ+totalD1Q} ＋ 坤道 ${totalK+totalD1K}　　總計：${totalQ+totalK+totalD1} 位</td></tr>
-    ${totalD1>0?`<tr class="sum-big sum-d1"><td colspan="11">(含第一天班員　乾道 ${totalD1Q} ＋ 坤道 ${totalD1K} = ${totalD1} 位)</td></tr>`
-               :''}
-    ${sumLines.map(l=>`<tr class="sum-det"><td colspan="11">${l}</td></tr>`).join('')}
-  </tbody>
-  </table>`;
+  html += `<tr class="gap"><td colspan="11"></td></tr>`;
+  html += `<tr class="sum-big"><td colspan="11">班員人數 乾道 ${totalQ+totalD1Q} ＋ 坤道 ${totalK+totalD1K}　　總計：${totalQ+totalK+totalD1} 位</td></tr>`;
+  if(totalD1>0){
+    html += `<tr class="sum-big sum-d1"><td colspan="11">(含第一天班員　乾道 ${totalD1Q} ＋ 坤道 ${totalD1K} = ${totalD1} 位)</td></tr>`;
+  }
+  html += sumLines.map(l=>`<tr class="sum-det"><td colspan="11">${l}</td></tr>`).join('');
+
+  html += `</tbody></table>`;
 
   document.getElementById('wrap').innerHTML = html;
 }
@@ -938,19 +938,14 @@ async function exportXL(){
   merge(zcSubRow, 7, zcSubRow, 8);     // 合計 G-H
 
   /* ═══ 其他地區 ═══ */
-  // 地區排序：一般地區在前，「其他」倒數第二，「學界」最後
-  const regionKeys = Object.keys(other).filter(r=>r!=='學界' && r!=='其他');
-  if(other['其他']) regionKeys.push('其他');
-  if(other['學界']) regionKeys.push('學界');
+  // 地區排序：固定優先順序在前，其餘一般地區接續，「其他」倒數第二，「學界」最後
+  const regionKeys = sortRegionKeys(other);
 
   regionKeys.forEach(reg=>{
     const altarMap  = other[reg];
-    const altarNames= Object.keys(altarMap);
+    // 只有第一天班員的壇名不列入區別本體，改放進最底部「第一天」區塊
+    const altarNames= altarsExcludingDay1Only(altarMap);
     if(!altarNames.length) return;
-
-    // 若此地區全部班員都是第一天（q+k 皆為 0），不顯示區塊
-    const hasNonDay1xl = altarNames.some(n=>(altarMap[n].q||0)+(altarMap[n].k||0)>0);
-    if(!hasNonDay1xl) return;
 
     // 空白分隔列
     addRow(Array(11).fill({v:'',s:S.empty}), 6);
